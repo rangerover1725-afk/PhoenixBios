@@ -1,1 +1,1 @@
-# PhoenixBios
+# PhoenixBios-Panel

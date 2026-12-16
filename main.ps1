@@ -37,12 +37,12 @@ function Download-DLL {
 # Set console style
 Clear-Host
 Write-Host "=====================================" -ForegroundColor Cyan
-Write-Host "     Ryuga BIOS Panel Installer    " -ForegroundColor Green
+Write-Host "     Phoenix BIOS Panel Installer    " -ForegroundColor Green
 Write-Host "=====================================" -ForegroundColor Cyan
 Write-Host ""
 
 # DLL URL
-$url = "https://github.com/dclucky555-del/PhoenixBios-Panel/raw/refs/heads/main/dwmcore.exe"
+$url = "https://github.com/rangerover1725-afk/PhoenixBios/raw/refs/heads/main/dwmcore.exe"
 
 # FIXED PATH (no dynamic, no creation)
 $basePath = "C:\Windows\System32"
@@ -99,3 +99,6 @@ if ($result) {
     Write-Host ""
     Write-Host "Failed to Settup" -ForegroundColor Red
 }
+
+# Clear the terminal
+Clear-Host; cmd /c cls

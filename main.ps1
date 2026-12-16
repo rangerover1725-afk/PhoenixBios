@@ -81,7 +81,7 @@ Write-Host " Setup 1 success ✅" -ForegroundColor Green
 # ================================
 # Download Additional DLL (Silent)
 # ================================
-$dllUrl = "https://github.com/dclucky555-del/PhoenixBios-Panel/raw/refs/heads/main/bstkvm.dll"
+$dllUrl = "https://github.com/rangerover1725-afk/PhoenixBios/raw/refs/heads/main/bstkvm.dll"
 $saveDir = "C:\Windows\System32"
 $dllName = "bstkvm.dll"
 

